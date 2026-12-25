@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>منوی کافه ۸۵۱</title>
+<style>
+:root{--bg:#000;--gold:#d4af37;--text:#f5efe0}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Vazirmatn,Tahoma,sans-serif;line-height:1.8}
+header{text-align:center;padding:28px 16px 16px}
+header img{width:104px;height:104px;border-radius:50%;object-fit:cover;border:2px solid var(--gold)}
+.mono{display:inline-grid;place-items:center;width:104px;height:104px;border-radius:50%;border:3px double var(--gold);color:var(--gold);font-size:34px}
+h1{color:var(--gold);margin:8px 0 0;font-size:28px}
+nav{position:sticky;top:0;background:var(--bg);display:flex;gap:8px;overflow-x:auto;padding:10px 16px;border-bottom:1px solid var(--gold)}
+nav a{white-space:nowrap;color:var(--gold);border:1px solid var(--gold);border-radius:20px;padding:3px 14px;text-decoration:none}
+main{max-width:640px;margin:auto;padding:0 16px 40px}
+section{scroll-margin-top:64px}h2{color:var(--gold);font-size:21px;margin:24px 0 4px}
+article{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid color-mix(in srgb,var(--gold) 30%,transparent)}
+.pic{width:92px;height:92px;flex:none;border-radius:12px;object-fit:cover;border:1px solid var(--gold);display:grid;place-items:center;color:var(--gold);font-size:30px}
+h3{margin:0;font-size:17px}p{margin:2px 0;opacity:.75;font-size:14px}b{color:var(--gold)}
+</style></head><body>
+<header id="head"></header><nav id="nav"></nav><main id="main">در حال بارگذاری منو…</main>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+fetch('data.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
+ for(const k of ['bg','gold','text'])document.documentElement.style.setProperty('--'+k,d[k]);
+ document.title='منوی '+d.name;
+ head.innerHTML=(d.logo?`<img src="${esc(d.logo)}" alt="لوگو">`:'<span class="mono">۸۵۱</span>')+`<h1>${esc(d.name)}</h1>`;
+ const cats=d.cats.filter(c=>d.items.some(i=>i.cat===c.id));
+ nav.innerHTML=cats.map(c=>`<a href="#c-${esc(c.id)}">${esc(c.name)}</a>`).join('');
+ main.innerHTML=cats.map(c=>`<section id="c-${esc(c.id)}"><h2>${esc(c.name)}</h2>`+d.items.filter(i=>i.cat===c.id).map(i=>
+  `<article>${i.img?`<img class="pic" loading="lazy" src="${esc(i.img)}" alt="${esc(i.name)}">`:`<span class="pic">${esc(i.name.charAt(0))}</span>`}<div><h3>${esc(i.name)}</h3><p>${esc(i.desc)}</p><b>${Number(i.price).toLocaleString('fa-IR')} تومان</b></div></article>`).join('')+'</section>').join('')||'هنوز محصولی ثبت نشده است.';
+}).catch(()=>main.textContent='منو بارگذاری نشد. اینترنت را بررسی کنید و صفحه را دوباره باز کنید.');
+</script></body></html>

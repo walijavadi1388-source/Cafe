@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>مدیریت منو</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#000;color:#f5efe0;font-family:Tahoma,sans-serif;padding:14px 14px 90px;max-width:640px;margin:auto}
+h2{color:#d4af37;font-size:19px;margin-top:26px}
+input,textarea,select,button{font:inherit;width:100%;padding:10px;margin:4px 0;border-radius:8px;border:1px solid #665;background:#151515;color:#fff}
+input[type=color]{height:46px;padding:3px}input[type=checkbox]{width:auto}
+button{background:#d4af37;color:#000;border:0;font-weight:bold}
+.row{display:flex;gap:6px}.row button{background:#222;color:#d4af37}
+details,.box{border:1px solid #554a20;border-radius:10px;padding:8px 10px;margin:8px 0}
+img{width:80px;height:80px;object-fit:cover;border-radius:8px}
+#bar{position:fixed;bottom:0;inset-inline:0;background:#000;padding:8px 14px}
+#msg{text-align:center;color:#d4af37}
+</style></head><body>
+<h2>پنل مدیریت</h2>
+<div id="login" class="box">
+ <input id="tok" type="password" placeholder="کلید مدیر (توکن GitHub)">
+ <label><input id="keep" type="checkbox"> این گوشی را به خاطر بسپار</label>
+ <button id="enter">ورود</button>
+</div>
+<p id="msg"></p>
+<div id="app" hidden></div>
+<div id="bar" hidden><button id="save">ذخیره و انتشار برای مشتری‌ها</button><button id="out" style="background:#222;color:#d4af37">خروج</button></div>
+<script>
+const owner=location.hostname.split('.')[0];
+const repo=location.pathname.split('/').filter(Boolean).filter(p=>!p.endsWith('.html'))[0]||location.hostname;
+let token='',d,sha,dirty=false,busy=false,open_='';
+const pending={};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const say=t=>$('msg').textContent=t;
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const b64=s=>{let o='';new TextEncoder().encode(s).forEach(b=>o+=String.fromCharCode(b));return btoa(o)};
+const unb64=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,'')),c=>c.charCodeAt(0)));
+const num=s=>Number(s.replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g,''));
+async function api(path,opt={}){
+ const r=await fetch(`https://api.github.com/repos/${owner}/${repo}${path}`,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
+ if(!r.ok)throw Object.assign(new Error(),{status:r.status});
+ return r.json();
+}
+const why=e=>({401:'کلید اشتباه یا منقضی است.',403:'این کلید اجازه تغییر ندارد.',404:'مخزن یا فایل پیدا نشد؛ دسترسی کلید را بررسی کنید.',409:'منو از جای دیگری تغییر کرده؛ صفحه را تازه کنید.'}[e.status]||'ارتباط برقرار نشد؛ دوباره تلاش کنید.');
+async function login(){
+ token=$('tok').value.trim();say('در حال ورود…');
+ try{
+  const info=await api('');if(!info.permissions?.push)throw{status:403};
+  const f=await api('/contents/data.json');sha=f.sha;d=JSON.parse(unb64(f.content));
+  try{($('keep').checked?localStorage:sessionStorage).setItem('k851',token)}catch{}
+  $('login').hidden=true;$('app').hidden=$('bar').hidden=false;say('');draw();
+ }catch(e){say(why(e))}
+}
+const field=(label,path,val,type='text')=>`<label>${label}<input type="${type}" data-p="${path}" value="${esc(val)}"></label>`;
+const moves=(list,i)=>`<div class="row"><button data-a="up" data-l="${list}" data-i="${i}">▲ بالا</button><button data-a="down" data-l="${list}" data-i="${i}">▼ پایین</button><button data-a="del" data-l="${list}" data-i="${i}">حذف</button></div>`;
+const pic=(path,src)=>`${src?`<img src="${esc(pending[src]||src)}" alt=""><button data-a="nopic" data-p="${path}">برداشتن عکس</button>`:''}<label>انتخاب از گالری<input type="file" accept="image/*" data-p="${path}"></label>`;
+function draw(){
+ $('app').innerHTML=`<h2>مشخصات کافه</h2><div class="box">${field('نام','name',d.name)}لوگو ${pic('logo',d.logo)}
+ ${field('رنگ پس‌زمینه','bg',d.bg,'color')}${field('رنگ جزئیات','gold',d.gold,'color')}${field('رنگ متن','text',d.text,'color')}</div>
+ <h2>دسته‌بندی‌ها</h2>${d.cats.map((c,i)=>`<div class="box">${field('نام دسته',`cats.${i}.name`,c.name)}${moves('cats',i)}</div>`).join('')}<button data-a="addcat">+ دسته جدید</button>
+ <h2>محصولات</h2><button data-a="add">+ محصول جدید</button>${d.cats.map(c=>`<h2>${esc(c.name)}</h2>`+d.items.map((p,i)=>p.cat!==c.id?'':`<details data-id="${p.id}" ${open_===p.id?'open':''}><summary>${esc(p.name)} (${p.price.toLocaleString('fa-IR')} تومان)</summary>
+ ${field('نام',`items.${i}.name`,p.name)}${field('قیمت (تومان)',`items.${i}.price`,p.price,'tel')}
+ <label>توضیح<textarea data-p="items.${i}.desc">${esc(p.desc)}</textarea></label>
+ <label>دسته<select data-p="items.${i}.cat">${d.cats.map(x=>`<option value="${x.id}" ${x.id===p.cat?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+ ${pic(`items.${i}.img`,p.img)}${moves('items',i)}</details>`).join('')).join('')}`;
+}
+function set(path,v){const k=path.split('.'),last=k.pop();k.reduce((o,x)=>o[x],d)[last]=v;dirty=true}
+function shrink(file){return new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(file);
+ im.onload=()=>{const s=Math.min(1,800/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;
+  const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.8))};
+ im.onerror=no;im.src=u})}
+$('app').addEventListener('change',async e=>{
+ const t=e.target,p=t.dataset.p;if(!p)return;
+ open_=t.closest('details')?.dataset.id||'';
+ if(t.type==='file'){
+  if(!t.files[0])return;
+  try{const url=await shrink(t.files[0]),name=`img-${uid()}.jpg`;pending[name]=url;set(p,name);draw()}catch{say('این عکس باز نشد؛ عکس JPG یا PNG انتخاب کنید.')}
+ }else{set(p,p.endsWith('.price')?num(t.value):t.value);if(p.endsWith(".cat"))draw()}
+});
+$('app').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const {a,l,p}=b.dataset,i=+b.dataset.i;open_=b.closest('details')?.dataset.id||'';
+ if(a==='nopic')set(p,'');
+ if(a==='addcat')d.cats.push({id:uid(),name:'دسته جدید'});
+ if(a==='add'){if(!d.cats.length)return say('اول یک دسته بسازید.');open_=uid();d.items.unshift({id:open_,cat:d.cats[0].id,name:'محصول جدید',desc:'',price:0,img:''})}
+ if(a==='del'){
+  if(l==='cats'&&d.items.some(x=>x.cat===d.cats[i].id))return say('این دسته محصول دارد؛ اول محصولاتش را حذف یا جابه‌جا کنید.');
+  if(b.textContent==='حذف'){b.textContent='برای حذف دوباره بزنید';return}
+  d[l].splice(i,1)}
+ if(a==='up'||a==='down'){
+  const step=a==='up'?-1:1;let j=i+step;
+  if(l==='items')while(d.items[j]&&d.items[j].cat!==d.items[i].cat)j+=step;
+  if(!d[l][j])return;[d[l][i],d[l][j]]=[d[l][j],d[l][i]]}
+ dirty=true;say('');draw();
+});
+$('save').onclick=async()=>{
+ if(busy)return;busy=true;say('در حال ذخیره… صفحه را نبندید.');
+ try{
+  for(const name of [d.logo,...d.items.map(x=>x.img)].filter(n=>pending[n])){
+   try{await api('/contents/'+name,{method:'PUT',body:JSON.stringify({message:'photo',content:pending[name].split(',')[1]})})}catch(e){if(e.status!==422)throw e}
+  }
+  const json=JSON.stringify(d);
+  const r=await api('/contents/data.json',{method:'PUT',body:JSON.stringify({message:'menu update',sha,content:b64(json)})});
+  sha=r.content.sha;dirty=JSON.stringify(d)!==json;say('ذخیره شد ✓ تا چند دقیقه دیگر برای مشتری‌ها نمایش داده می‌شود.');
+ }catch(e){say(why(e))}
+ busy=false;
+};
+$('enter').onclick=login;
+$('out').onclick=()=>{try{localStorage.removeItem('k851');sessionStorage.removeItem('k851')}catch{}dirty=false;location.reload()};
+onbeforeunload=e=>{if(dirty)e.preventDefault()};
+try{const k=localStorage.getItem('k851');if(k){$('tok').value=k;$('keep').checked=true;login()}}catch{}
+</script></body></html>
